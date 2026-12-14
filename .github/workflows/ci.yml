@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  style:
+    name: Style
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.15'
+      - run: python -m pip install ".[stylecheck]"
+      - run: python -m flake8 daz tests setup.py
+      - run: python -m autopep8 --recursive --diff --exit-code daz tests setup.py
+
+  test:
+    name: Python ${{ matrix.python-version }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # daz._core uses x86 SSE intrinsics, so macOS requires an Intel runner.
+        os: [ubuntu-latest, macos-26-intel, windows-latest]
+        python-version: ['3.11', '3.12', '3.13', '3.14', '3.15']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Target x86_64 for the macOS extension and wheel tag
+        if: runner.os == 'macOS'
+        run: |
+          platform=$(python -c 'import sysconfig; print(sysconfig.get_platform())')
+          echo "ARCHFLAGS=-arch x86_64" >> "$GITHUB_ENV"
+          echo "_PYTHON_HOST_PLATFORM=${platform/universal2/x86_64}" >> "$GITHUB_ENV"
+      - name: Build the source distribution and wheel
+        run: |
+          python -m pip install build
+          python -m build
+      - name: Install the wheel with test dependencies
+        shell: bash
+        run: |
+          wheel=(dist/*.whl)
+          python -m pip install "${wheel[0]}[test]"
+      - name: Test the installed wheel
+        run: python -I -m pytest --import-mode=importlib --timeout=60
