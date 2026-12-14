@@ -1,6 +1,7 @@
 #!/usr/bin/env python
-import imp
 import os
+import runpy
+
 import setuptools
 
 
@@ -44,8 +45,8 @@ def reduce_requirements(reqs):
 extras_require = {k: reduce_requirements(v) for k, v in requirements.items()}
 
 here = os.path.abspath(os.path.dirname(__file__))
-__version__ = imp.load_source(
-    '_version', os.path.join(here, 'daz', '_version.py')).__version__
+version_file = os.path.join(here, 'daz', '_version.py')
+__version__ = runpy.run_path(version_file)['__version__']
 
 setuptools.setup(
     name='daz',
