@@ -28,6 +28,15 @@ class TestDaz(unittest.TestCase):
         daz.unset_daz()
         self.check_normal()
 
+    def test_daz_preserves_subnormal_results(self):
+        daz.set_daz()
+        try:
+            result = self.normal / self.scale
+        finally:
+            daz.unset_daz()
+        # Comparing while DAZ is active would treat the input as zero.
+        assert result * self.scale == self.normal
+
     def test_ftz(self):
         daz.set_ftz()
         assert self.normal / self.scale == 0
