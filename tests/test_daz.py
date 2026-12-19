@@ -45,6 +45,22 @@ class TestDaz(unittest.TestCase):
         daz.unset_ftz()
         self.check_normal()
 
+    def test_unset_daz_preserves_ftz(self):
+        daz.set_ftz()
+        daz.set_daz()
+        daz.unset_daz()
+        assert self.denormal * self.scale == self.normal
+        assert self.normal / self.scale == 0
+
+    def test_unset_ftz_preserves_daz(self):
+        daz.set_daz()
+        daz.set_ftz()
+        daz.unset_ftz()
+        assert self.denormal * self.scale == 0
+        result = self.normal / self.scale
+        daz.unset_daz()
+        assert result == self.denormal
+
 
 class TestDazWithNumPy(unittest.TestCase):
 
