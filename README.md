@@ -10,6 +10,10 @@ The tool to change the CPU flag about denormals number.
 
 ```python
 import daz
+
+# On ARM64 (including Apple Silicon), the default mode links both controls.
+# Call daz.unset_daz() and daz.unset_ftz() to preserve subnormal numbers.
+# The following calls enable flushing on the current thread.
 daz.set_ftz()
 daz.set_daz()
 ```

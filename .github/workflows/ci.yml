@@ -35,9 +35,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # daz._core uses x86 SSE intrinsics, so macOS requires an Intel runner.
         os: [ubuntu-latest, macos-26-intel, windows-latest]
         python-version: ['3.11', '3.12', '3.13', '3.14', '3.15']
+        include:
+          - os: ubuntu-24.04-arm
+            python-version: '3.15'
+            controls: shared
+          - os: macos-26
+            python-version: '3.15'
+            controls: shared
+          - os: windows-11-arm
+            python-version: '3.15'
+            controls: shared
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -45,12 +54,14 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
-      - name: Target x86_64 for the macOS extension and wheel tag
-        if: runner.os == 'macOS'
+      - name: Verify native ARM64 Python
+        if: matrix.controls == 'shared'
+        shell: python
         run: |
-          platform=$(python -c 'import sysconfig; print(sysconfig.get_platform())')
-          echo "ARCHFLAGS=-arch x86_64" >> "$GITHUB_ENV"
-          echo "_PYTHON_HOST_PLATFORM=${platform/universal2/x86_64}" >> "$GITHUB_ENV"
+          import platform
+          machine = platform.machine().lower()
+          print(machine)
+          assert machine in ('arm64', 'aarch64')
       - name: Build the source distribution and wheel
         run: |
           python -m pip install build
@@ -61,4 +72,29 @@ jobs:
           wheel=(dist/*.whl)
           python -m pip install "${wheel[0]}[test]"
       - name: Test the installed wheel
-        run: python -I -m pytest --import-mode=importlib --timeout=60
+        run: >-
+          python -I -m pytest --import-mode=importlib --timeout=60
+          --controls=${{ matrix.controls || 'independent' }}
+
+  arm64-ah:
+    name: ARM64 independent controls (QEMU, FPCR.AH=1)
+    runs-on: ubuntu-24.04-arm
+    # Build natively and use Trixie's QEMU for FEAT_AFP during the tests.
+    container: python:3.15-slim-trixie@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d
+    timeout-minutes: 15
+    steps:
+      - name: Install Git, QEMU and build tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git qemu-user gcc libc6-dev
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install daz with test dependencies
+        run: python -m pip install ".[test]"
+      - name: Test the installed wheel with alternate handling
+        env:
+          OPENBLAS_NUM_THREADS: '1'
+        run: >-
+          qemu-aarch64 -cpu max "$(command -v python)" -I tests/run_arm64_ah.py
+          --import-mode=importlib --timeout=60
